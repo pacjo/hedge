@@ -17,3 +17,4 @@ IoT/Smart Home firmware for embedded devices.
 - [ ] check https://github.com/alexCajas/esp8266RTOSArduCore
 - [ ] nothing is forcing wifimanager and restserver to have init() declared - maybe enforce it?
 - [ ] Pollen service discovery/OTA
+- [ ] check https://github.com/libretiny-eu/libretiny for BK7231T and simillar platform support

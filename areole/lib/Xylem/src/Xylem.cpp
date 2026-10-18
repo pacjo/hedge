@@ -25,7 +25,7 @@ Logger logger;
 
 void Logger::init(unsigned long baudRate) {
     Serial.begin(baudRate);
-    i("Xylem", "Logger init done at %lu baud", baudRate);
+    i(TAG, "Logger init done at %lu baud", baudRate);
 }
 
 void Logger::log(LogLevel level, const char* tag, const char* fmt, va_list args) {

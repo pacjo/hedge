@@ -2,6 +2,10 @@
 
 #include <cstdarg>
 
+namespace Xylem {
+inline constexpr const char* TAG = "Xylem";
+}
+
 enum class LogLevel {
     DEBUG,
     INFO,

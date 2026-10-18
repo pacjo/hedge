@@ -1,8 +1,7 @@
 #include <Arduino.h>
 #include <Cellular.h>
 #include <Stoma.h>
-
-// TODO: use xylem logger
+#include <Xylem.h>
 
 Stoma::WiFiManager wifiManager("phloem", "password");
 Stoma::RestServer restServer(80);
@@ -11,7 +10,10 @@ Cellular::Switch mainsPower(14);
 Cellular::Button frontButton(3);
 
 void setup() {
-    Serial.begin(9600);
+    delay(1000);
+
+    logger.init(9600);
+    wifiManager.init();
 
     // logic
     frontButton.onClick([]() {
@@ -21,10 +23,13 @@ void setup() {
     // cellular init
     mainsPower.init();
     frontButton.init();
+    logger.i("Main", "Cellular init done");
+
+    delay(500);
 
     // stoma init
-    wifiManager.init();
     restServer.init();
+    logger.i("Main", "Stoma init done");
 
     // api setup
     restServer.onPost("/toggle", []() {

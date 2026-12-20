@@ -50,7 +50,7 @@ void Logger::log(LogLevel level, const char* tag, const char* fmt, va_list args)
         }
     }
 
-    Serial.printf("[%s][%s] %lu: %s\n", levelName(level), tag, millis(), message);
+    Serial.printf("[%s][%s] %lu: %s\r\n", levelName(level), tag, millis(), message);
 
     if (message != stackBuffer) {
         delete[] message;

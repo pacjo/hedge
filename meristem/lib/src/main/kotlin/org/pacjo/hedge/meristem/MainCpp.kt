@@ -6,7 +6,7 @@ private val IDENTIFIER = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
 
 // reserved names used by the generated code
 private val RESERVED =
-    setOf("setup", "loop", "main", "logger", "wifiManager", "restServer", "Serial", "String", "delay")
+    setOf("setup", "loop", "main", "logger", "wifiManager", "restServer", "esphomeApi", "esphomeSwitches", "Serial", "String", "delay")
 
 // gpio range
 // TODO: esp8266 only, fix when adding esp32
@@ -15,11 +15,20 @@ private val PINS = 0..16
 /** A route path that needs no escaping when it is put into a C++ string literal. */
 private val PATH = Regex("^/[A-Za-z0-9/_-]*$")
 
+/** Device name as an mDNS hostname, max 31 chars (ESPHome DeviceInfo name limit). */
+private val HOSTNAME = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,29}[A-Za-z0-9])?$")
+
+/** Stable 32-bit entity key for Home Assistant. */
+internal fun esphomeEntityKey(device: String, component: String): Long =
+    // quick magic to convert to unsigned long range
+    "$device/$component".hashCode().toLong() and 0xffffffffL
+
 // magic for quoting
 private const val QUOTE = "\\\""
 
 fun Device.validate(): List<String> = buildList {
     if (name.isBlank()) add("device name must not be blank")
+    if (description.any { it == '\n' || it == '\r' }) add("device description must be a single line")
 
     val components = relays + buttons // TODO: won't hold true for long
     if (components.isEmpty()) add("device '$name' has no components")
@@ -70,6 +79,18 @@ fun Device.validate(): List<String> = buildList {
         }
     }
 
+    esphome?.let { esphome ->
+        if (wifi == null) add("device '$name' serves the esphome api but has no wifi")
+        if (relays.isEmpty()) add("device '$name' exposes an esphome api but has no relay")
+        if (!HOSTNAME.matches(name)) {
+            add("device name '$name' must be a hostname (letters, digits, '-', max 31) for the esphome api")
+        }
+        val friendly = esphome.friendlyName.ifBlank { description.ifBlank { name } }
+        if (friendly.any { it == '\n' || it == '\r' }) add("esphome friendly name must be a single line")
+        val keys = relays.map { esphomeEntityKey(name, it.name) }
+        if (keys.size != keys.toSet().size) add("esphome entity keys collide for device '$name'")
+    }
+
     wifi?.let {
         for (value in listOf(it.ssid, it.password)) {
             if (value.any { ch -> ch == '\n' || ch == '\r' }) add("wifi credentials must be a single line")
@@ -95,7 +116,7 @@ private fun Device.header(): List<String> = buildList {
     add("#include <Arduino.h>")
     add("#include <Cellular.h>")
     add("#include <Xylem.h>")
-    if (wifi != null || rest != null) add("#include <Stoma.h>")
+    if (wifi != null || rest != null || esphome != null) add("#include <Stoma.h>")
 }
 
 private fun Device.stomaDeclarations(): List<String> = buildList {
@@ -107,6 +128,24 @@ private fun Device.stomaDeclarations(): List<String> = buildList {
     if (rest != null) {
         add("// rest api")
         add("Stoma::RestServer restServer(80);")
+        add("")
+    }
+    if (esphome != null) {
+        add("// esphome api")
+        add("Stoma::EsphomeApi esphomeApi;")
+        add("const Stoma::SwitchEntity esphomeSwitches[] = {")
+        for (relay in relays) {
+            val key = esphomeEntityKey(name, relay.name)
+            add("    // relay '${relay.name}'")
+            add("    {")
+            add("        \"${relay.name}\",")
+            add("        \"${relay.name}\",")
+            add("        " + java.lang.String.format("0x%08Xu", key) + ",")
+            add("        []() -> bool { return ${relay.name}.isOn(); },")
+            add("        [](bool state) { if (state) ${relay.name}.turnOn(); else ${relay.name}.turnOff(); },")
+            add("    },")
+        }
+        add("};")
         add("")
     }
 }
@@ -151,11 +190,17 @@ private fun Device.setup(): List<String> = buildList {
     for (button in buttons) add("    ${button.name}.init();")
     add("    logger.i(\"Main\", \"Cellular init done\");")
 
-    rest?.let {
+    if (rest != null || esphome != null) {
         add("")
         add("    // stoma init")
-        add("    restServer.init();")
+        if (rest != null) add("    restServer.init();")
+        esphome?.let {
+            val friendly = it.friendlyName.ifBlank { description.ifBlank { name } }
+            add("    esphomeApi.begin(\"${name.cppString()}\", \"${friendly.cppString()}\", esphomeSwitches, ${relays.size});")
+        }
         add("    logger.i(\"Main\", \"Stoma init done\");")
+    }
+    rest?.let {
         add("")
         add("    // api")
         it.routes.forEachIndexed { index, route ->
@@ -196,9 +241,10 @@ private fun Device.loop(): List<String> = buildList {
         for (b in buttons) add("    ${b.name}.tick();")
         add("")
     }
-    if (rest != null) {
+    if (rest != null || esphome != null) {
         add("    // stoma ticks")
-        add("    restServer.tick();")
+        if (rest != null) add("    restServer.tick();")
+        if (esphome != null) add("    esphomeApi.tick();")
         add("")
     }
     add("    delay(10); // yield to background tasks")

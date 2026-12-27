@@ -6,5 +6,9 @@
     tio
     esptool
     platformio-core
+
+    # for nanopb via pio library
+    python3Packages.protobuf
+    python3Packages.grpcio-tools
   ];
 }

@@ -1,0 +1,11 @@
+HelloResponse.server_info max_size:32
+HelloResponse.name max_size:32
+DeviceInfoResponse.name max_size:32
+DeviceInfoResponse.mac_address max_size:18
+DeviceInfoResponse.esphome_version max_size:16
+DeviceInfoResponse.compilation_time max_size:26
+DeviceInfoResponse.model max_size:16
+DeviceInfoResponse.manufacturer max_size:16
+DeviceInfoResponse.friendly_name max_size:121
+ListEntitiesSwitchResponse.object_id max_size:121
+ListEntitiesSwitchResponse.name max_size:121

@@ -74,6 +74,13 @@ class Rest internal constructor() {
 // Stoma::WiFiManager
 data class Wifi(val ssid: String, val password: String)
 
+// Stoma::EsphomeApi
+@Hedge
+class Esphome internal constructor() {
+    /** Defaults to the device description, then the device name. */
+    var friendlyName: String = ""
+}
+
 @Hedge
 class Device internal constructor(
     val name: String,
@@ -83,6 +90,7 @@ class Device internal constructor(
     val buttons = mutableListOf<Button>()
     var wifi: Wifi? = null
     var rest: Rest? = null
+    var esphome: Esphome? = null
 
     fun relay(name: String, pin: Int, defaultOn: Boolean = false, note: String = ""): Relay =
         Relay(name, pin, defaultOn, note).also { relays += it }
@@ -98,6 +106,11 @@ class Device internal constructor(
     // REST API server, needs [wifi]
     fun rest(block: Rest.() -> Unit) {
         rest = Rest().apply(block)
+    }
+
+    // ESPHome native API for Home Assistant, needs [wifi] and relays
+    fun esphome(block: Esphome.() -> Unit = {}) {
+        esphome = Esphome().apply(block)
     }
 }
 

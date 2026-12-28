@@ -20,19 +20,29 @@ struct SwitchEntity {
     void (*set)(bool state);
 };
 
+struct BinarySensorEntity {
+    const char* objectId;
+    const char* name;
+    uint32_t key;
+    bool (*get)();
+};
+
 // Minimal plaintext subset of the ESPHome native API (port 6053)
 class EsphomeApi {
 public:
     explicit EsphomeApi(uint16_t port = 6053);
 
     void begin(const char* deviceName, const char* friendlyName,
-               const SwitchEntity* entityTable, size_t entityCount);
+               const SwitchEntity* entityTable, size_t entityCount,
+               const BinarySensorEntity* binarySensorTable = nullptr,
+               size_t binarySensorCount = 0);
 
     void tick();
 
 private:
 #if defined(ESP8266) || defined(ESP32)
     static constexpr size_t MAX_SWITCHES = 24;
+    static constexpr size_t MAX_BINARY_SENSORS = 8;
     static constexpr size_t RX_PAYLOAD_MAX = 192;
     static constexpr size_t TX_PAYLOAD_MAX = 256;
 
@@ -55,6 +65,7 @@ private:
     void sendListEntities();
     void sendAllStates();
     void sendSwitchState(size_t index, bool state);
+    void sendBinarySensorState(size_t index, bool state);
     bool sendEmpty(uint32_t type);
     bool sendMessage(uint32_t type, const uint8_t* payload, size_t length);
     void dropClient();
@@ -66,6 +77,8 @@ private:
     const char* friendlyName = nullptr;
     const SwitchEntity* entities = nullptr;
     size_t entityCount = 0;
+    const BinarySensorEntity* binarySensors = nullptr;
+    size_t binarySensorCount = 0;
     uint16_t port;
 
     char macPretty[18] = {};
@@ -83,6 +96,8 @@ private:
     bool subscribed = false;
     bool stateSent[MAX_SWITCHES] = {};
     bool lastState[MAX_SWITCHES] = {};
+    bool binaryStateSent[MAX_BINARY_SENSORS] = {};
+    bool lastBinaryState[MAX_BINARY_SENSORS] = {};
 #else
     // TODO: stub for now, remove or implement for final
     uint16_t port;

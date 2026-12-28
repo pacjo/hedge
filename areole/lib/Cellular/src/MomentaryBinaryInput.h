@@ -6,7 +6,7 @@
 
 namespace Cellular {
 
-class Button : public Component {
+class MomentaryBinaryInput : public Component {
 private:
     uint8_t pin;
     std::function<void()> onPress;
@@ -18,7 +18,7 @@ private:
     bool currentState = HIGH;
 
 public:
-    Button(uint8_t pin) : pin(pin), onPress(nullptr) {}
+    MomentaryBinaryInput(uint8_t pin) : pin(pin), onPress(nullptr) {}
 
     void init() override {
         pinMode(pin, INPUT_PULLUP);     // TODO: don't hardcode - maybe we could do #define to get pin mode and active state
@@ -27,6 +27,8 @@ public:
     void onClick(std::function<void()> callback) {
         onPress = callback;
     }
+
+    bool isPressed() const { return currentState == LOW; }
 
     void tick() {
         bool reading = digitalRead(pin);

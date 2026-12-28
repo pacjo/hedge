@@ -30,7 +30,7 @@ fun Device.validate(): List<String> = buildList {
     if (name.isBlank()) add("device name must not be blank")
     if (description.any { it == '\n' || it == '\r' }) add("device description must be a single line")
 
-    val components = relays + buttons // TODO: won't hold true for long
+    val components: List<Component> = relays + buttons // TODO: won't hold true for long
     if (components.isEmpty()) add("device '$name' has no components")
 
     val usedPins = mutableMapOf<Int, MutableList<String>>()
@@ -45,6 +45,17 @@ fun Device.validate(): List<String> = buildList {
             add("component '${component.name}' pin ${component.pin} is out of range ${PINS.first}..${PINS.last}")
         }
         usedPins.getOrPut(component.pin) { mutableListOf() } += component.name
+    }
+    for (relay in relays) {
+        val ledPin = relay.led ?: continue
+        val ledName = "${relay.name}Led"
+        if (ledPin !in PINS) {
+            add("component '$ledName' pin $ledPin is out of range ${PINS.first}..${PINS.last}")
+        }
+        if (components.any { it.name == ledName }) {
+            add("component name '$ledName' is taken by the led of relay '${relay.name}'")
+        }
+        usedPins.getOrPut(ledPin) { mutableListOf() } += ledName
     }
     for ((pin, names) in usedPins) {
         if (names.size > 1) add("pin $pin is used by ${names.joinToString(" and ")}")
@@ -87,7 +98,7 @@ fun Device.validate(): List<String> = buildList {
         }
         val friendly = esphome.friendlyName.ifBlank { description.ifBlank { name } }
         if (friendly.any { it == '\n' || it == '\r' }) add("esphome friendly name must be a single line")
-        val keys = relays.map { esphomeEntityKey(name, it.name) }
+        val keys = (relays + buttons).map { esphomeEntityKey(name, it.name) }
         if (keys.size != keys.toSet().size) add("esphome entity keys collide for device '$name'")
     }
 
@@ -96,6 +107,13 @@ fun Device.validate(): List<String> = buildList {
             if (value.any { ch -> ch == '\n' || ch == '\r' }) add("wifi credentials must be a single line")
         }
     }
+}
+
+private fun Device.statements(actions: Actions): List<String> = actions.flatMap { action ->
+    val relayAction = action as? RelayAction
+    action.statements + (relayAction?.takeIf { it.relay.led != null }?.let {
+        listOf("${it.relay.name}Led.${it.method}();")
+    } ?: emptyList())
 }
 
 fun Device.mainCpp(): String {
@@ -142,10 +160,31 @@ private fun Device.stomaDeclarations(): List<String> = buildList {
             add("        \"${relay.name}\",")
             add("        " + java.lang.String.format("0x%08Xu", key) + ",")
             add("        []() -> bool { return ${relay.name}.isOn(); },")
-            add("        [](bool state) { if (state) ${relay.name}.turnOn(); else ${relay.name}.turnOff(); },")
+            if (relay.led == null) {
+                add("        [](bool state) { if (state) ${relay.name}.turnOn(); else ${relay.name}.turnOff(); },")
+            } else {
+                val on = "${relay.name}.turnOn(); ${relay.name}Led.turnOn();"
+                val off = "${relay.name}.turnOff(); ${relay.name}Led.turnOff();"
+                add("        [](bool state) { if (state) { $on } else { $off } },")
+            }
             add("    },")
         }
         add("};")
+        if (buttons.isNotEmpty()) {
+            add("")
+            add("const Stoma::BinarySensorEntity esphomeBinarySensors[] = {")
+            for (button in buttons) {
+                val key = esphomeEntityKey(name, button.name)
+                add("    // button '${button.name}'")
+                add("    {")
+                add("        \"${button.name}\",")
+                add("        \"${button.name}\",")
+                add("        " + java.lang.String.format("0x%08Xu", key) + ",")
+                add("        []() -> bool { return ${button.name}.isPressed(); },")
+                add("    },")
+            }
+            add("};")
+        }
         add("")
     }
 }
@@ -154,12 +193,18 @@ private fun Device.declarations(): List<String> = buildList {
     for (relay in relays) {
         val default = if (relay.defaultOn) "on" else "off"
         add(comment("relay '${relay.name}' on GPIO${relay.pin}, default $default", relay.note))
-        add("Cellular::Switch ${relay.name}(${relay.pin}, ${if (relay.defaultOn) "true" else "false"});")
+        add("Cellular::SwitchedBinaryOutput ${relay.name}(${relay.pin}, ${if (relay.defaultOn) "true" else "false"}, ${if (relay.inverted) "true" else "false"});")
+        add("")
+    }
+    for (relay in relays) {
+        val ledPin = relay.led ?: continue
+        add(comment("led '${relay.name}Led' on GPIO$ledPin (mirrors '${relay.name}', not exposed)", ""))
+        add("Cellular::SwitchedBinaryOutput ${relay.name}Led($ledPin, ${if (relay.defaultOn) "true" else "false"}, ${if (relay.ledInverted) "true" else "false"});")
         add("")
     }
     for (button in buttons) {
         add(comment("button '${button.name}' on GPIO${button.pin}", button.note))
-        add("Cellular::Button ${button.name}(${button.pin});")
+        add("Cellular::MomentaryBinaryInput ${button.name}(${button.pin});")
         add("")
     }
 }
@@ -177,7 +222,7 @@ private fun Device.setup(): List<String> = buildList {
         add("    // logic")
         for (button in wiredButtons) {
             add("    ${button.name}.onClick([]() {")
-            for (statement in button.onPress.flatMap { it.statements }) {
+            for (statement in statements(button.onPress)) {
                 add("        $statement")
             }
             add("    });")
@@ -187,6 +232,7 @@ private fun Device.setup(): List<String> = buildList {
     add("")
     add("    // cellular init")
     for (relay in relays) add("    ${relay.name}.init();")
+    for (relay in relays) if (relay.led != null) add("    ${relay.name}Led.init();")
     for (button in buttons) add("    ${button.name}.init();")
     add("    logger.i(\"Main\", \"Cellular init done\");")
 
@@ -196,7 +242,8 @@ private fun Device.setup(): List<String> = buildList {
         if (rest != null) add("    restServer.init();")
         esphome?.let {
             val friendly = it.friendlyName.ifBlank { description.ifBlank { name } }
-            add("    esphomeApi.begin(\"${name.cppString()}\", \"${friendly.cppString()}\", esphomeSwitches, ${relays.size});")
+            val binarySensors = if (buttons.isNotEmpty()) ", esphomeBinarySensors, ${buttons.size}" else ""
+            add("    esphomeApi.begin(\"${name.cppString()}\", \"${friendly.cppString()}\", esphomeSwitches, ${relays.size}$binarySensors);")
         }
         add("    logger.i(\"Main\", \"Stoma init done\");")
     }
@@ -205,16 +252,16 @@ private fun Device.setup(): List<String> = buildList {
         add("    // api")
         it.routes.forEachIndexed { index, route ->
             if (index > 0) add("")
-            addAll(route.render().map { line -> "    $line" })
+            addAll(route.render(this@setup).map { line -> "    $line" })
         }
     }
     add("}")
 }
 
-private fun Route.render(): List<String> = when (this) {
+private fun Route.render(device: Device): List<String> = when (this) {
     is PostRoute -> buildList {
         add("restServer.onPost(\"$path\", []() {")
-        for (statement in actions.flatMap { it.statements }) {
+        for (statement in device.statements(actions)) {
             add("    $statement")
         }
         add("});")

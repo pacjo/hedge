@@ -7,5 +7,7 @@ DeviceInfoResponse.compilation_time max_size:26
 DeviceInfoResponse.model max_size:16
 DeviceInfoResponse.manufacturer max_size:16
 DeviceInfoResponse.friendly_name max_size:121
+ListEntitiesBinarySensorResponse.object_id max_size:121
+ListEntitiesBinarySensorResponse.name max_size:121
 ListEntitiesSwitchResponse.object_id max_size:121
 ListEntitiesSwitchResponse.name max_size:121

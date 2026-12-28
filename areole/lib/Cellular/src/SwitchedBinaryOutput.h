@@ -5,14 +5,15 @@
 
 namespace Cellular {
 
-class Switch : public Component {
+class SwitchedBinaryOutput : public Component {
 private:
     uint8_t pin;
     bool state;
+    bool inverted;
 
 public:
-    Switch(uint8_t pin, bool initialState = false) :
-        pin(pin), state(initialState) {}
+    SwitchedBinaryOutput(uint8_t pin, bool initialState = false, bool inverted = false) :
+        pin(pin), state(initialState), inverted(inverted) {}
 
     void init() override {
         pinMode(pin, OUTPUT);
@@ -26,8 +27,8 @@ public:
 
 private:
     void setState(bool state) {
-        digitalWrite(pin, state ? HIGH : LOW);
         this->state = state;
+        digitalWrite(pin, (state != inverted) ? HIGH : LOW);
     }
 };
 

@@ -37,9 +37,11 @@ enum MessageType : uint32_t {
     DEVICE_INFO_REQUEST = 9,
     DEVICE_INFO_RESPONSE = 10,
     LIST_ENTITIES_REQUEST = 11,
+    LIST_ENTITIES_BINARY_SENSOR_RESPONSE = 12,
     LIST_ENTITIES_SWITCH_RESPONSE = 17,
     LIST_ENTITIES_DONE_RESPONSE = 19,
     SUBSCRIBE_STATES_REQUEST = 20,
+    BINARY_SENSOR_STATE_RESPONSE = 21,
     SWITCH_STATE_RESPONSE = 26,
     SWITCH_COMMAND_REQUEST = 33,
 };
@@ -68,14 +70,21 @@ bool encodePayload(uint8_t* buffer, size_t capacity, const pb_msgdesc_t* fields,
 EsphomeApi::EsphomeApi(uint16_t port) : server(port), port(port) {}
 
 void EsphomeApi::begin(const char* deviceName, const char* friendlyName,
-                       const SwitchEntity* entityTable, size_t entityCount) {
+                       const SwitchEntity* entityTable, size_t entityCount,
+                       const BinarySensorEntity* binarySensorTable, size_t binarySensorCount) {
     this->deviceName = deviceName;
     this->friendlyName = friendlyName;
     this->entities = entityTable;
     this->entityCount = entityCount < MAX_SWITCHES ? entityCount : MAX_SWITCHES;
+    this->binarySensors = binarySensorTable;
+    this->binarySensorCount = binarySensorCount < MAX_BINARY_SENSORS ? binarySensorCount : MAX_BINARY_SENSORS;
     if (entityCount > MAX_SWITCHES) {
         logger.w(API_TAG, "too many switches (%u), keeping %u", (unsigned) entityCount,
                  (unsigned) MAX_SWITCHES);
+    }
+    if (binarySensorCount > MAX_BINARY_SENSORS) {
+        logger.w(API_TAG, "too many binary sensors (%u), keeping %u", (unsigned) binarySensorCount,
+                 (unsigned) MAX_BINARY_SENSORS);
     }
 
     uint8_t mac[6] = {};
@@ -166,6 +175,12 @@ void EsphomeApi::tick() {
             sendSwitchState(i, current);
         }
     }
+    for (size_t i = 0; i < binarySensorCount; i++) {
+        bool current = binarySensors[i].get != nullptr && binarySensors[i].get();
+        if (!binaryStateSent[i] || current != lastBinaryState[i]) {
+            sendBinarySensorState(i, current);
+        }
+    }
 }
 
 void EsphomeApi::resetFrame() {
@@ -183,6 +198,10 @@ void EsphomeApi::resetClient() {
     for (size_t i = 0; i < MAX_SWITCHES; i++) {
         stateSent[i] = false;
         lastState[i] = false;
+    }
+    for (size_t i = 0; i < MAX_BINARY_SENSORS; i++) {
+        binaryStateSent[i] = false;
+        lastBinaryState[i] = false;
     }
 }
 
@@ -328,6 +347,15 @@ void EsphomeApi::sendDeviceInfo() {
 }
 
 void EsphomeApi::sendListEntities() {
+    for (size_t i = 0; i < binarySensorCount; i++) {
+        ListEntitiesBinarySensorResponse msg = ListEntitiesBinarySensorResponse_init_zero;
+        copyString(msg.object_id, binarySensors[i].objectId);
+        msg.key = binarySensors[i].key;
+        copyString(msg.name, binarySensors[i].name);
+        size_t length = 0;
+        if (!encodePayload(txPayload, sizeof(txPayload), ListEntitiesBinarySensorResponse_fields, msg, &length)) continue;
+        if (!sendMessage(LIST_ENTITIES_BINARY_SENSOR_RESPONSE, txPayload, length)) return;
+    }
     for (size_t i = 0; i < entityCount; i++) {
         ListEntitiesSwitchResponse msg = ListEntitiesSwitchResponse_init_zero;
         copyString(msg.object_id, entities[i].objectId);
@@ -344,6 +372,23 @@ void EsphomeApi::sendAllStates() {
     for (size_t i = 0; i < entityCount; i++) {
         bool state = entities[i].get != nullptr && entities[i].get();
         sendSwitchState(i, state);
+    }
+    for (size_t i = 0; i < binarySensorCount; i++) {
+        bool state = binarySensors[i].get != nullptr && binarySensors[i].get();
+        sendBinarySensorState(i, state);
+    }
+}
+
+void EsphomeApi::sendBinarySensorState(size_t index, bool state) {
+    if (index >= binarySensorCount) return;
+    BinarySensorStateResponse msg = BinarySensorStateResponse_init_zero;
+    msg.key = binarySensors[index].key;
+    msg.state = state;
+    size_t length = 0;
+    if (encodePayload(txPayload, sizeof(txPayload), BinarySensorStateResponse_fields, msg, &length) &&
+        sendMessage(BINARY_SENSOR_STATE_RESPONSE, txPayload, length)) {
+        binaryStateSent[index] = true;
+        lastBinaryState[index] = state;
     }
 }
 
@@ -405,11 +450,14 @@ bool EsphomeApi::sendMessage(uint32_t type, const uint8_t* payload, size_t lengt
 EsphomeApi::EsphomeApi(uint16_t port) : port(port) {}
 
 void EsphomeApi::begin(const char* deviceName, const char* friendlyName,
-                       const SwitchEntity* entityTable, size_t entityCount) {
+                       const SwitchEntity* entityTable, size_t entityCount,
+                       const BinarySensorEntity* binarySensorTable, size_t binarySensorCount) {
     (void) deviceName;
     (void) friendlyName;
     (void) entityTable;
     (void) entityCount;
+    (void) binarySensorTable;
+    (void) binarySensorCount;
 }
 
 void EsphomeApi::tick() {}

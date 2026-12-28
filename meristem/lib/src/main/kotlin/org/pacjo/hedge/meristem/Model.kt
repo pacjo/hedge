@@ -29,17 +29,22 @@ sealed interface Component {
     val note: String
 }
 
-// Cellular::Switch
+// Cellular::SwitchedBinaryOutput
 @Hedge
 class Relay internal constructor(
     override val name: String,
     override val pin: Int,
     /** State the relay has after power on / reset. */
     val defaultOn: Boolean = false,
+    /** The output is active-low. */
+    val inverted: Boolean = false,
+    /** GPIO of this socket's indicator LED, if it has one. */
+    val led: Int? = null,
+    val ledInverted: Boolean = true,
     override val note: String = "",
 ) : Component
 
-// Cellular::Button
+// Cellular::MomentaryBinaryInput
 @Hedge
 class Button internal constructor(
     override val name: String,
@@ -92,8 +97,9 @@ class Device internal constructor(
     var rest: Rest? = null
     var esphome: Esphome? = null
 
-    fun relay(name: String, pin: Int, defaultOn: Boolean = false, note: String = ""): Relay =
-        Relay(name, pin, defaultOn, note).also { relays += it }
+    fun relay(name: String, pin: Int, defaultOn: Boolean = false, inverted: Boolean = false,
+              led: Int? = null, ledInverted: Boolean = true, note: String = ""): Relay =
+        Relay(name, pin, defaultOn, inverted, led, ledInverted, note).also { relays += it }
 
     fun button(name: String, pin: Int, note: String = "", block: Button.() -> Unit = {}): Button =
         Button(name, pin, note).apply(block).also { buttons += it }

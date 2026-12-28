@@ -243,7 +243,7 @@ private fun Device.setup(): List<String> = buildList {
         esphome?.let {
             val friendly = it.friendlyName.ifBlank { description.ifBlank { name } }
             val binarySensors = if (buttons.isNotEmpty()) ", esphomeBinarySensors, ${buttons.size}" else ""
-            add("    esphomeApi.begin(\"${name.cppString()}\", \"${friendly.cppString()}\", esphomeSwitches, ${relays.size}$binarySensors);")
+            add("    esphomeApi.init(\"${name.cppString()}\", \"${friendly.cppString()}\", esphomeSwitches, ${relays.size}$binarySensors);")
         }
         add("    logger.i(\"Main\", \"Stoma init done\");")
     }

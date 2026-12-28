@@ -69,8 +69,8 @@ bool encodePayload(uint8_t* buffer, size_t capacity, const pb_msgdesc_t* fields,
 #if defined(ESP8266) || defined(ESP32)
 EsphomeApi::EsphomeApi(uint16_t port) : server(port), port(port) {}
 
-void EsphomeApi::begin(const char* deviceName, const char* friendlyName,
-                       const SwitchEntity* entityTable, size_t entityCount,
+void EsphomeApi::init(const char* deviceName, const char* friendlyName,
+                      const SwitchEntity* entityTable, size_t entityCount,
                        const BinarySensorEntity* binarySensorTable, size_t binarySensorCount) {
     this->deviceName = deviceName;
     this->friendlyName = friendlyName;
@@ -449,8 +449,8 @@ bool EsphomeApi::sendMessage(uint32_t type, const uint8_t* payload, size_t lengt
 
 EsphomeApi::EsphomeApi(uint16_t port) : port(port) {}
 
-void EsphomeApi::begin(const char* deviceName, const char* friendlyName,
-                       const SwitchEntity* entityTable, size_t entityCount,
+void EsphomeApi::init(const char* deviceName, const char* friendlyName,
+                      const SwitchEntity* entityTable, size_t entityCount,
                        const BinarySensorEntity* binarySensorTable, size_t binarySensorCount) {
     (void) deviceName;
     (void) friendlyName;

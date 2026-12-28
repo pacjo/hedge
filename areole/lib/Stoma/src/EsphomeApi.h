@@ -32,8 +32,8 @@ class EsphomeApi {
 public:
     explicit EsphomeApi(uint16_t port = 6053);
 
-    void begin(const char* deviceName, const char* friendlyName,
-               const SwitchEntity* entityTable, size_t entityCount,
+    void init(const char* deviceName, const char* friendlyName,
+              const SwitchEntity* entityTable, size_t entityCount,
                const BinarySensorEntity* binarySensorTable = nullptr,
                size_t binarySensorCount = 0);
 
